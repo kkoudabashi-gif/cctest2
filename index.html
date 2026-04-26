@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alarm Clock</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f0f0f;
+      font-family: 'Courier New', monospace;
+      color: #e0e0e0;
+    }
+
+    .container {
+      text-align: center;
+      padding: 48px 64px;
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      width: 360px;
+    }
+
+    .clock {
+      font-size: 56px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .date {
+      font-size: 13px;
+      color: #555;
+      letter-spacing: 2px;
+      margin-bottom: 48px;
+      text-transform: uppercase;
+    }
+
+    .divider {
+      width: 32px;
+      height: 1px;
+      background: #2a2a2a;
+      margin: 0 auto 40px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #555;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    input[type="time"] {
+      width: 100%;
+      padding: 14px 16px;
+      background: #0f0f0f;
+      border: 1px solid #2a2a2a;
+      border-radius: 2px;
+      color: #ffffff;
+      font-size: 28px;
+      font-family: 'Courier New', monospace;
+      letter-spacing: 4px;
+      text-align: center;
+      outline: none;
+      margin-bottom: 24px;
+      transition: border-color 0.2s;
+    }
+
+    input[type="time"]:focus {
+      border-color: #444;
+    }
+
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.3);
+      cursor: pointer;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #ffffff;
+      color: #0f0f0f;
+      border: none;
+      border-radius: 2px;
+      font-size: 12px;
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    button:hover {
+      background: #cccccc;
+    }
+
+    button.active {
+      background: #0f0f0f;
+      color: #ffffff;
+      border: 1px solid #444;
+    }
+
+    button.active:hover {
+      background: #1a1a1a;
+    }
+
+    .status {
+      margin-top: 24px;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #444;
+      min-height: 18px;
+      text-transform: uppercase;
+    }
+
+    .status.ringing {
+      color: #ffffff;
+      animation: blink 0.6s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="clock" id="clock">00:00:00</div>
+    <div class="date" id="date"></div>
+    <div class="divider"></div>
+    <label for="alarmTime">Set Alarm</label>
+    <input type="time" id="alarmTime" />
+    <button id="toggleBtn" onclick="toggleAlarm()">Set Alarm</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    let alarmTime = null;
+    let ringing = false;
+    let audioCtx = null;
+    let ringerInterval = null;
+
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    function pad(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent =
+        `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      document.getElementById('date').textContent =
+        `${DAYS[now.getDay()]}  ${MONTHS[now.getMonth()]} ${pad(now.getDate())}  ${now.getFullYear()}`;
+
+      if (alarmTime && !ringing) {
+        const current = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        if (current === alarmTime && now.getSeconds() === 0) {
+          startRinging();
+        }
+      }
+    }
+
+    function toggleAlarm() {
+      if (ringing) {
+        stopRinging();
+        return;
+      }
+
+      if (alarmTime) {
+        clearAlarm();
+        return;
+      }
+
+      const input = document.getElementById('alarmTime').value;
+      if (!input) {
+        setStatus('Please select a time');
+        setTimeout(() => setStatus(''), 2000);
+        return;
+      }
+
+      alarmTime = input;
+      document.getElementById('toggleBtn').textContent = 'Cancel Alarm';
+      document.getElementById('toggleBtn').classList.add('active');
+      document.getElementById('alarmTime').disabled = true;
+      setStatus(`Alarm set for ${formatTime(alarmTime)}`);
+    }
+
+    function clearAlarm() {
+      alarmTime = null;
+      document.getElementById('toggleBtn').textContent = 'Set Alarm';
+      document.getElementById('toggleBtn').classList.remove('active');
+      document.getElementById('alarmTime').disabled = false;
+      setStatus('Alarm cleared');
+      setTimeout(() => setStatus(''), 2000);
+    }
+
+    function startRinging() {
+      ringing = true;
+      setStatus('Alarm!', true);
+      document.getElementById('toggleBtn').textContent = 'Stop';
+      document.getElementById('toggleBtn').classList.add('active');
+      playBeep();
+      ringerInterval = setInterval(playBeep, 1500);
+    }
+
+    function stopRinging() {
+      ringing = false;
+      clearInterval(ringerInterval);
+      ringerInterval = null;
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+      alarmTime = null;
+      document.getElementById('alarmTime').value = '';
+      document.getElementById('alarmTime').disabled = false;
+      document.getElementById('toggleBtn').textContent = 'Set Alarm';
+      document.getElementById('toggleBtn').classList.remove('active');
+      setStatus('Good morning', false);
+      setTimeout(() => setStatus(''), 3000);
+    }
+
+    function playBeep() {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const frequencies = [880, 1100, 880];
+        let time = audioCtx.currentTime;
+        frequencies.forEach(freq => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, time);
+          gain.gain.setValueAtTime(0.3, time);
+          gain.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+          osc.start(time);
+          osc.stop(time + 0.15);
+          time += 0.18;
+        });
+      } catch (e) {
+        // Audio not supported
+      }
+    }
+
+    function formatTime(t) {
+      const [h, m] = t.split(':');
+      const hour = parseInt(h);
+      const ampm = hour >= 12 ? 'PM' : 'AM';
+      const h12 = hour % 12 || 12;
+      return `${pad(h12)}:${m} ${ampm}`;
+    }
+
+    function setStatus(msg, ring = false) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status' + (ring ? ' ringing' : '');
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+  </script>
+</body>
+</html>
